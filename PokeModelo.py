@@ -8,9 +8,9 @@ import torch.optim as optim
 IMG_SIZE = 64
 
 transform = transforms.Compose([
-    transforms.Resize((IMG_SIZE, IMG_SIZE)),
-    transforms.ToTensor(),
-    transforms.Normalize((0.5, 0.5, 0.5), (0.5, 0.5, 0.5))
+    transforms.Resize((IMG_SIZE, IMG_SIZE)),    # resize de imágenes
+    transforms.ToTensor(),                      # convertimos la imagen a tensor
+    transforms.Normalize((0.5, 0.5, 0.5), (0.5, 0.5, 0.5))      # normalizamos el tensor entre -1 y 1
 ])
 
 dataset = datasets.ImageFolder(
@@ -25,7 +25,7 @@ train_size = int(0.8 * len(dataset))
 
 test_size = len(dataset) - train_size
 
-train_data, test_data = random_split(
+train_data, test_data = random_split(       # generación aleatoria de batch de entrenamiento y prueb<   
     dataset, [train_size, test_size],
     generator=torch.Generator().manual_seed(42)
 )
@@ -44,38 +44,38 @@ class ConvNet(nn.Module):
         self.fc2 = nn.Linear(120, num_classes)
 
     def forward(self, x):
-        x = self.pool(F.relu(self.conv1(x)))
-        x = self.pool(F.relu(self.conv2(x)))
-        x = x.view(x.size(0), -1)
-        x = F.relu(self.fc1(x))
-        x = self.fc2(x)
+        x = self.pool(F.relu(self.conv1(x)))    # pool de convolución 1
+        x = self.pool(F.relu(self.conv2(x)))    # pool de convolución 2
+        x = x.view(x.size(0), -1)               # linealizamos el tensor para que sea (batch size, valores de imagen)
+        x = F.relu(self.fc1(x))                 # rectified linear unit (cota de negativos)
+        x = self.fc2(x)                         # salida
         return x
 
 
 model = ConvNet(num_classes, img_size=IMG_SIZE, in_channels=3)
 
-criterion = nn.CrossEntropyLoss()
-optimizer = optim.Adam(model.parameters(), lr=0.001)
+criterion = nn.CrossEntropyLoss() 
+optimizer = optim.Adam(model.parameters(), lr=0.001)    # optimizador que ajusta los parámetros con un learning rate
 
 epochs = 10
 for epoch in range(epochs):
     model.train()
     running_loss = 0.0
     for images, labels in train_loader:
-        optimizer.zero_grad()
-        outputs = model(images)
-        loss = criterion(outputs, labels)
-        loss.backward()
-        optimizer.step()
-        running_loss += loss.item()
+        optimizer.zero_grad()              # borra gradientes del lote anterior
+        outputs = model(images)            # predicción
+        loss = criterion(outputs, labels)  # cuánto se equivocó
+        loss.backward()                    # calcula el gradiente de cada peso
+        optimizer.step()                   # Adam mueve los pesos para reducir la pérdida
+        running_loss += loss.item()        # perdida media de cada época
     print(f'Epoch {epoch+1}, Loss: {running_loss/len(train_loader):.4f}')
 
 model.eval()
 correct, total = 0, 0
-with torch.no_grad():
+with torch.no_grad():                                       # sin historial de operaciones pq no vamos a entrenar
     for images, labels in test_loader:
-        outputs = model(images)
-        _, predicted = torch.max(outputs, 1)
-        total += labels.size(0)
-        correct += (predicted == labels).sum().item()
+        outputs = model(images)                             # generamos las salidas
+        _, predicted = torch.max(outputs, 1)                # cogemos la salida más alta (más probable) de las clases
+        total += labels.size(0)                             # coger nº imágenes del lote
+        correct += (predicted == labels).sum().item()       # cuenta los aciertos para cada imagen del batch
 print(f'Precisión en prueba: {100 * correct / total:.2f}%')
