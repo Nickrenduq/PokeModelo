@@ -4,8 +4,9 @@ from torch.utils.data import DataLoader, random_split
 import torch.nn as nn
 import torch.nn.functional as F
 import torch.optim as optim
+import matplotlib.pyplot as plt
 
-IMG_SIZE = 64
+IMG_SIZE = 128
 
 transform = transforms.Compose([
     transforms.Resize((IMG_SIZE, IMG_SIZE)),    # resize de imágenes
@@ -57,7 +58,9 @@ model = ConvNet(num_classes, img_size=IMG_SIZE, in_channels=3)
 criterion = nn.CrossEntropyLoss() 
 optimizer = optim.Adam(model.parameters(), lr=0.001)    # optimizador que ajusta los parámetros con un learning rate
 
-epochs = 10
+
+"""
+epochs = 5
 for epoch in range(epochs):
     model.train()
     running_loss = 0.0
@@ -79,3 +82,63 @@ with torch.no_grad():                                       # sin historial de o
         total += labels.size(0)                             # coger nº imágenes del lote
         correct += (predicted == labels).sum().item()       # cuenta los aciertos para cada imagen del batch
 print(f'Precisión en prueba: {100 * correct / total:.2f}%')
+"""
+def evaluar(loader):
+    """Devuelve (pérdida media, precisión en %)."""
+    model.eval()
+    suma_loss, aciertos, total = 0.0, 0, 0
+    with torch.no_grad():
+        for images, labels in loader:
+            outputs = model(images)
+            suma_loss += criterion(outputs, labels).item() * labels.size(0)
+            aciertos += (outputs.argmax(1) == labels).sum().item()
+            total += labels.size(0)
+    return suma_loss / total, 100 * aciertos / total
+
+
+epochs = 10
+pasos, test_loss, test_acc = [], [], []
+
+for epoch in range(epochs):
+    running_loss = 0.0
+    for i, (images, labels) in enumerate(train_loader, start=1):
+        model.train()                      # evaluar() lo deja en modo eval
+        optimizer.zero_grad()
+        loss = criterion(model(images), labels)
+        loss.backward()
+        optimizer.step()
+        running_loss += loss.item()
+
+        # Medimos en prueba tras cada lote
+        l, a = evaluar(test_loader)
+        pasos.append(epoch + i / len(train_loader))   # posición en épocas
+        test_loss.append(l)
+        test_acc.append(a)
+
+    print(f'Epoch {epoch+1}, Loss: {running_loss/len(train_loader):.4f}, '
+          f'Test: {test_acc[-1]:.2f}%')
+
+print(f'Precisión en prueba: {test_acc[-1]:.2f}%')
+
+
+fig, (ax1, ax2) = plt.subplots(2, 1, figsize=(11, 8), sharex=True)
+
+ax1.plot(pasos, test_acc, marker='o', markersize=4)
+ax1.set_title('Evolución en el conjunto de prueba')
+ax1.set_ylabel('Precisión (%)')
+
+ax2.plot(pasos, test_loss, marker='o', markersize=4, color='tab:red')
+ax2.set_ylabel('Pérdida')
+ax2.set_xlabel('Época')
+
+n = len(train_loader)
+for i in range(n - 1, len(pasos), n):
+    ax1.annotate(f'{test_acc[i]:.1f}%', (pasos[i], test_acc[i]),
+                 textcoords='offset points', xytext=(0, 8), ha='center')
+
+for ax in (ax1, ax2):
+    ax.grid(True, alpha=0.3)
+
+plt.tight_layout()
+plt.savefig('evolucion_prueba.png', dpi=150)
+plt.show()
